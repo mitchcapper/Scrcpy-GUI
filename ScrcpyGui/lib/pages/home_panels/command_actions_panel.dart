@@ -30,9 +30,30 @@ class CommandActionsPanel extends StatefulWidget {
 class _CommandActionsPanelState extends State<CommandActionsPanel> {
   final TextEditingController _portController = TextEditingController(text: '5555');
   final TextEditingController _ipController = TextEditingController();
+  final FocusNode _portFocusNode = FocusNode();
+
+  @override
+  void initState() {
+    super.initState();
+    _portFocusNode.addListener(_onPortFocusChanged);
+  }
+
+  void _onPortFocusChanged() {
+    if (_portFocusNode.hasFocus) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        _portController.selection = TextSelection(
+          baseOffset: 0,
+          extentOffset: _portController.text.length,
+        );
+      });
+    }
+  }
 
   @override
   void dispose() {
+    _portFocusNode.removeListener(_onPortFocusChanged);
+    _portFocusNode.dispose();
     _portController.dispose();
     _ipController.dispose();
     super.dispose();
@@ -67,7 +88,6 @@ class _CommandActionsPanelState extends State<CommandActionsPanel> {
                   final devices = DeviceManagerService.devicesInfo.values.toList();
                   final selected = deviceManager.selectedDevice;
                   final isDeviceSelected = selected != null && selected.isNotEmpty;
-                  final isDropdownEnabled = devices.length > 1;
 
                   return LayoutBuilder(
                     builder: (context, constraints) {
@@ -84,29 +104,55 @@ class _CommandActionsPanelState extends State<CommandActionsPanel> {
                         children: [
                           ConstrainedBox(
                             constraints: const BoxConstraints(maxWidth: 170),
-                            child: DropdownButton<String>(
+                            child: DropdownButtonFormField<String?>(
                               isExpanded: true,
-                              value: selected,
-                              hint: const Text(
-                                'Select Device',
-                                overflow: TextOverflow.ellipsis,
+                              initialValue: selected,
+                              decoration: InputDecoration(
+                                labelText: 'Device',
+                                border: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(8),
+                                ),
+                                enabledBorder: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(8),
+                                  borderSide: BorderSide(color: Colors.grey.shade400),
+                                ),
+                                focusedBorder: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(8),
+                                  borderSide: BorderSide(
+                                    color: Colors.blue.shade600,
+                                    width: 2,
+                                  ),
+                                ),
+                                contentPadding: const EdgeInsets.symmetric(
+                                  horizontal: 12,
+                                  vertical: 8,
+                                ),
                               ),
-                              items: devices.map((device) {
-                                return DropdownMenuItem<String>(
-                                  value: device.deviceId,
+                              items: [
+                                const DropdownMenuItem<String?>(
+                                  value: null,
                                   child: Text(
-                                    device.deviceId,
+                                    'None',
                                     overflow: TextOverflow.ellipsis,
                                   ),
-                                );
-                              }).toList(),
-                              onChanged: isDropdownEnabled
-                                  ? (value) {
-                                      if (value != null) {
-                                        deviceManager.selectedDevice = value;
-                                      }
-                                    }
-                                  : null,
+                                ),
+                                ...devices.map((device) {
+                                  return DropdownMenuItem<String?>(
+                                    value: device.deviceId,
+                                    child: Text(
+                                      device.deviceId,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  );
+                                }),
+                              ],
+                              onChanged: (value) {
+                                if (value == null) {
+                                  deviceManager.selectNoDevice();
+                                } else {
+                                  deviceManager.selectedDevice = value;
+                                }
+                              },
                             ),
                           ),
                           IconButton(
@@ -187,6 +233,7 @@ class _CommandActionsPanelState extends State<CommandActionsPanel> {
                                 width: 100,
                                 child: TextField(
                                   controller: _portController,
+                                  focusNode: _portFocusNode,
                                   onTap: () => _portController.selection = TextSelection(
                                     baseOffset: 0,
                                     extentOffset: _portController.text.length,

@@ -43,6 +43,9 @@ class DeviceManagerService extends ChangeNotifier {
   /// Internal selected device ID (null if none selected)
   String? _selectedDevice;
 
+  /// Tracks whether user explicitly selected "None" in device picker.
+  bool _noDeviceExplicitlySelected = false;
+
   /// Value notifier for selected device changes
   ///
   /// Allows widgets to listen to device selection changes without
@@ -53,13 +56,31 @@ class DeviceManagerService extends ChangeNotifier {
   /// Gets the currently selected device ID
   String? get selectedDevice => _selectedDevice;
 
+  /// Returns true when user explicitly selected "None".
+  bool get isNoDeviceExplicitlySelected => _noDeviceExplicitlySelected;
+
   /// Sets the currently selected device and broadcasts the change
   ///
   /// Updates both the internal state and the [selectedDeviceNotifier].
   /// Triggers [notifyListeners] to update Provider consumers.
   set selectedDevice(String? value) {
-    if (_selectedDevice != value) {
+    _setSelection(value, noDeviceExplicitlySelected: false);
+  }
+
+  /// Explicitly selects no device from the UI dropdown.
+  void selectNoDevice() {
+    _setSelection(null, noDeviceExplicitlySelected: true);
+  }
+
+  /// Internal selection helper that also tracks explicit "None" intent.
+  void _setSelection(
+    String? value, {
+    required bool noDeviceExplicitlySelected,
+  }) {
+    if (_selectedDevice != value ||
+        _noDeviceExplicitlySelected != noDeviceExplicitlySelected) {
       _selectedDevice = value;
+      _noDeviceExplicitlySelected = noDeviceExplicitlySelected;
       selectedDeviceNotifier.value = value; // Broadcast the change
       notifyListeners();
     }
@@ -108,7 +129,9 @@ class DeviceManagerService extends ChangeNotifier {
     _lastConnectedDevices = devices;
 
     // Set selectedDevice if any device is connected
-    if (devices.isNotEmpty && selectedDevice == null) {
+    if (devices.isNotEmpty &&
+        selectedDevice == null &&
+        !isNoDeviceExplicitlySelected) {
       selectedDevice = devices.first;
     }
   }
@@ -138,8 +161,10 @@ class DeviceManagerService extends ChangeNotifier {
       await _loadDeviceData(deviceId);
       debugPrint('New device connected: $deviceId');
 
-      // Set as selectedDevice if none was selected
-      selectedDevice ??= deviceId;
+      // Set as selectedDevice if none was selected and user didn't pick "None"
+      if (selectedDevice == null && !isNoDeviceExplicitlySelected) {
+        selectedDevice = deviceId;
+      }
     }
 
     // Detect removed devices
