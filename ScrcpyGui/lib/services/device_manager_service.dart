@@ -97,7 +97,9 @@ class DeviceManagerService extends ChangeNotifier {
   /// If devices are found and no device is selected, automatically
   /// selects the first device.
   Future<void> _loadDevicesOnce() async {
-    final devices = await TerminalService.adbDevices();
+    final devicesResult = await TerminalService.adbDevices();
+    if (devicesResult == null) return;
+    final devices = devicesResult;
 
     for (var deviceId in devices) {
       await _loadDeviceData(deviceId);
@@ -126,7 +128,9 @@ class DeviceManagerService extends ChangeNotifier {
   ///
   /// Always calls [notifyListeners] at the end to update UI.
   Future<void> _checkDeviceChanges() async {
-    final devices = await TerminalService.adbDevices();
+    final devicesResult = await TerminalService.adbDevices();
+    if (devicesResult == null) return;
+    final devices = devicesResult;
 
     // Detect new devices
     final newDevices = devices.where((d) => !_lastConnectedDevices.contains(d));

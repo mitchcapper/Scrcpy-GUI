@@ -244,6 +244,7 @@ class InputControlOptions with _$InputControlOptions {
     @Default('') String mouseBind,
     @Default('') String keyboardMode,
     @Default('') String mouseMode,
+    @Default([]) List<String> shortcutMod,
   }) = _InputControlOptions;
 
   factory InputControlOptions.fromJson(Map<String, dynamic> json) =>
@@ -261,6 +262,7 @@ class InputControlOptions with _$InputControlOptions {
     if (rawKeyEvents) cmd += ' --raw-key-events';
     if (preferText) cmd += ' --prefer-text';
     if (mouseBind.isNotEmpty) cmd += ' --mouse-bind=$mouseBind';
+    if (shortcutMod.isNotEmpty) cmd += ' --shortcut-mod=${shortcutMod.join(',')}';
     debugPrint('[InputControlOptions] => $cmd');
     return cmd.trim();
   }

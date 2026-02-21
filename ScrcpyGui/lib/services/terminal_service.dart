@@ -11,8 +11,10 @@
 /// - System-wide process detection and monitoring
 library;
 
+import 'dart:async';
 import 'dart:io';
 import '../constants/package_names.dart';
+import 'settings_service.dart';
 
 /// Service for executing terminal commands and managing system processes
 ///
@@ -32,6 +34,32 @@ class TerminalService {
   /// Maps process ID to Process object for lifecycle management
   static final Map<int, Process> _runningProcesses = {};
 
+  static bool _adbDevicesRunning = false;
+
+  static Map<String, String> _getEnvironment() {
+    // Get the scrcpy directory from settings (if available)
+    final scrcpyDir = SettingsService.currentSettings?.scrcpyDirectory;
+
+    final environment = Map<String, String>.from(Platform.environment);
+    var path = environment['PATH'] ?? '';
+
+    // On macOS/Linux, we need to ensure the PATH includes common binary locations
+    // where adb and scrcpy might be installed (Homebrew, user installations, etc.)
+    if (!Platform.isWindows) {
+      path =
+          '/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin:$path';
+    }
+
+    // Add scrcpy directory to PATH
+    if (scrcpyDir != null && scrcpyDir.isNotEmpty) {
+      final separator = Platform.isWindows ? ';' : ':';
+      path = '$scrcpyDir$separator$path';
+    }
+
+    environment['PATH'] = path;
+    return environment;
+  }
+
   /// Runs a command in the same terminal and returns stdout
   ///
   /// Executes a shell command synchronously and waits for completion.
@@ -49,13 +77,7 @@ class TerminalService {
   /// ```
   static Future<String> runCommand(String command) async {
     try {
-      // On macOS/Linux, we need to ensure the PATH includes common binary locations
-      // where adb and scrcpy might be installed (Homebrew, user installations, etc.)
-      final environment = Platform.isWindows
-          ? null
-          : {
-              'PATH': '/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin:${Platform.environment['PATH'] ?? ''}',
-            };
+      final environment = _getEnvironment();
 
       final result = await Process.run(
         Platform.isWindows ? 'cmd' : 'bash',
@@ -93,16 +115,32 @@ class TerminalService {
   static Future<void> runCommandInNewTerminal(String command) async {
     try {
       Process process;
+      final scrcpyDir = SettingsService.currentSettings?.scrcpyDirectory;
 
       if (Platform.isWindows) {
+        final environment = Map<String, String>.from(Platform.environment);
+        if (scrcpyDir != null && scrcpyDir.isNotEmpty) {
+          environment['PATH'] = '$scrcpyDir;${environment['PATH'] ?? ''}';
+        }
+
         process = await Process.start('cmd', [
           '/c',
           'start',
           'cmd',
           '/k',
           command,
-        ]);
+        ], environment: environment);
       } else if (Platform.isLinux) {
+        final environment = Map<String, String>.from(Platform.environment);
+        var path = environment['PATH'] ?? '';
+        path =
+            '/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin:$path';
+
+        if (scrcpyDir != null && scrcpyDir.isNotEmpty) {
+          path = '$scrcpyDir:$path';
+        }
+        environment['PATH'] = path;
+
         final terminals = [
           'gnome-terminal',
           'x-terminal-emulator',
@@ -123,15 +161,17 @@ class TerminalService {
             'bash',
             '-c',
             '$command; exec bash',
-          ]);
+          ], environment: environment);
         } else {
           stderr.writeln('No terminal emulator found to run the command.');
           return;
         }
       } else if (Platform.isMacOS) {
-        // On macOS, we need to ensure PATH is set when opening a new Terminal window
-        // This wraps the command with PATH export to include Homebrew and common locations
-        final wrappedCommand = 'export PATH="/opt/homebrew/bin:/usr/local/bin:\$PATH" && $command';
+        var pathPrefix = '/opt/homebrew/bin:/usr/local/bin';
+        if (scrcpyDir != null && scrcpyDir.isNotEmpty) {
+          pathPrefix = '$scrcpyDir:$pathPrefix';
+        }
+        final wrappedCommand = 'export PATH="$pathPrefix:\$PATH" && $command';
         process = await Process.start('osascript', [
           '-e',
           'tell application "Terminal" to do script "$wrappedCommand"',
@@ -452,20 +492,56 @@ class TerminalService {
   /// Works with both USB and wireless (IP:port) connections.
   ///
   /// Returns a list of device IDs (e.g., ['abc123', '192.168.1.100:5555'])
+  /// Returns null if conflicting adb devices command is running.
   ///
   /// Example:
   /// ```dart
   /// final devices = await TerminalService.adbDevices();
   /// // ['emulator-5554', '192.168.1.50:5555']
   /// ```
-  static Future<List<String>> adbDevices() async {
-    final output = await runCommand(adbDevicesCmd);
-    final lines = output.split('\n');
-    return lines
-        .skip(1)
-        .map((l) => l.split('\t').first.trim())
-        .where((id) => id.isNotEmpty)
-        .toList();
+  static Future<List<String>?> adbDevices() async {
+    if (_adbDevicesRunning) return null;
+    _adbDevicesRunning = true;
+
+    try {
+      final environment = _getEnvironment();
+
+      final process = await Process.start(
+        Platform.isWindows ? 'cmd' : 'bash',
+        Platform.isWindows ? ['/c', adbDevicesCmd] : ['-c', adbDevicesCmd],
+        environment: environment,
+      );
+
+      final stdoutBuffer = StringBuffer();
+      process.stdout.transform(SystemEncoding().decoder).listen((data) {
+        stdoutBuffer.write(data);
+      });
+      process.stderr.drain();
+
+      final exitCode = await process.exitCode.timeout(
+        const Duration(seconds: 15),
+        onTimeout: () {
+          process.kill();
+          throw TimeoutException('adb devices timed out');
+        },
+      );
+
+      if (exitCode != 0) return [];
+
+      final output = stdoutBuffer.toString();
+      final lines = output.split('\n');
+      return lines
+          .skip(1)
+          .map((l) => l.split('\t').first.trim())
+          .where((id) => id.isNotEmpty)
+          .toList();
+    } catch (e) {
+      // In case of error (timeout or other), return empty list so we don't break callers expecting a list.
+      // However, caller should handle skipped execution (null).
+      return [];
+    } finally {
+      _adbDevicesRunning = false;
+    }
   }
 
   /// Lists installed packages on a device
