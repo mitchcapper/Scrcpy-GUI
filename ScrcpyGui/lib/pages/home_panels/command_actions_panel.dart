@@ -31,11 +31,69 @@ class _CommandActionsPanelState extends State<CommandActionsPanel> {
   final TextEditingController _portController = TextEditingController(text: '5555');
   final TextEditingController _ipController = TextEditingController();
   final FocusNode _portFocusNode = FocusNode();
+  final SettingsService _settingsService = SettingsService();
+  bool _isRefreshingDevices = false;
 
   @override
   void initState() {
     super.initState();
     _portFocusNode.addListener(_onPortFocusChanged);
+  }
+
+  Future<void> _refreshDevicesManually(
+    BuildContext context,
+    DeviceManagerService deviceManager,
+  ) async {
+    if (_isRefreshingDevices) return;
+
+    setState(() => _isRefreshingDevices = true);
+    try {
+      await deviceManager.refreshDevices();
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('ADB device list refreshed'),
+          backgroundColor: Colors.blueGrey,
+          duration: Duration(seconds: 1),
+        ),
+      );
+    } catch (e) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Failed to refresh ADB devices: $e'),
+          backgroundColor: Colors.red,
+          duration: const Duration(seconds: 2),
+        ),
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _isRefreshingDevices = false);
+      }
+    }
+  }
+
+  Future<void> _setAutoRefreshAdb(
+    BuildContext context,
+    DeviceManagerService deviceManager,
+    bool enabled,
+  ) async {
+    await deviceManager.setAutoRefreshEnabled(enabled);
+
+    final settings = SettingsService.currentSettings;
+    if (settings != null) {
+      settings.autoRefreshAdbDevices = enabled;
+      final saved = await _settingsService.saveSettings(settings);
+
+      if (!saved && context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Failed to save auto-refresh setting'),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
+    }
   }
 
   void _onPortFocusChanged() {
@@ -61,8 +119,8 @@ class _CommandActionsPanelState extends State<CommandActionsPanel> {
 
   @override
   Widget build(BuildContext context) {
-    return Consumer<CommandBuilderService>(
-      builder: (context, commandService, _) {
+    return Consumer2<CommandBuilderService, DeviceManagerService>(
+      builder: (context, commandService, deviceManager, _) {
         final command = commandService.fullCommand;
 
         return SurroundingPanel(
@@ -73,6 +131,30 @@ class _CommandActionsPanelState extends State<CommandActionsPanel> {
           showButton: false,
           showClearAllButton: true,
           clearController: widget.clearController,
+          headerTrailing: IconButton(
+            onPressed: () => _setAutoRefreshAdb(
+              context,
+              deviceManager,
+              !deviceManager.autoRefreshEnabled,
+            ),
+            tooltip: deviceManager.autoRefreshEnabled
+                ? 'Auto-refresh ADB ON (click to pause)'
+                : 'Auto-refresh ADB OFF (click to enable)',
+            icon: Icon(
+              deviceManager.autoRefreshEnabled
+                  ? Icons.sync
+                  : Icons.sync_disabled,
+              size: 20,
+              color: deviceManager.autoRefreshEnabled
+                  ? Colors.greenAccent
+                  : Colors.white70,
+            ),
+            style: IconButton.styleFrom(
+              backgroundColor: Colors.white.withValues(alpha: 0.08),
+              minimumSize: const Size(30, 30),
+              padding: const EdgeInsets.all(6),
+            ),
+          ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -83,25 +165,26 @@ class _CommandActionsPanelState extends State<CommandActionsPanel> {
                 onDownload: () => _downloadAsBat(context, command),
               ),
               const SizedBox(height: 12),
-              Consumer<DeviceManagerService>(
-                builder: (context, deviceManager, _) {
+              LayoutBuilder(
+                builder: (context, constraints) {
                   final devices = DeviceManagerService.devicesInfo.values.toList();
                   final selected = deviceManager.selectedDevice;
                   final isDeviceSelected = selected != null && selected.isNotEmpty;
 
-                  return LayoutBuilder(
-                    builder: (context, constraints) {
                       // Calculate if we have enough width for all items in one row
                       // Dropdown (170) + Run (48) + Favorite (48) + Spacing (24) = ~290
                       // Connection section: Divider (1) + IP (160) + Port (100) + Wifi (48) + Stop (48) + Spacing (60) = ~417
                       // Total needed: ~707px for one row
                       final bool showDivider = constraints.maxWidth > 707;
 
-                      return Wrap(
-                        spacing: 12,
-                        runSpacing: 12,
-                        crossAxisAlignment: WrapCrossAlignment.center,
+                      return Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
+                          Wrap(
+                            spacing: 12,
+                            runSpacing: 12,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: [
                           ConstrainedBox(
                             constraints: const BoxConstraints(maxWidth: 170),
                             child: DropdownButtonFormField<String?>(
@@ -155,6 +238,38 @@ class _CommandActionsPanelState extends State<CommandActionsPanel> {
                               },
                             ),
                           ),
+                          if (!deviceManager.autoRefreshEnabled)
+                            IconButton(
+                              onPressed: _isRefreshingDevices
+                                  ? null
+                                  : () => _refreshDevicesManually(
+                                      context,
+                                      deviceManager,
+                                    ),
+                              icon: _isRefreshingDevices
+                                  ? const SizedBox(
+                                      width: 22,
+                                      height: 22,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                        color: Colors.white,
+                                      ),
+                                    )
+                                  : const Icon(Icons.refresh, size: 22),
+                              style: IconButton.styleFrom(
+                                backgroundColor: Colors.blueGrey,
+                                foregroundColor: Colors.white,
+                                disabledBackgroundColor: Colors.grey.shade300,
+                                disabledForegroundColor: Colors.grey.shade500,
+                                padding: const EdgeInsets.all(12),
+                                elevation: 2,
+                                shadowColor: Colors.blueGrey.withValues(alpha: 0.3),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(8),
+                                ),
+                              ),
+                              tooltip: 'Refresh ADB Devices',
+                            ),
                           IconButton(
                             onPressed: () => _runCommand(context, command),
                             icon: const Icon(Icons.play_arrow, size: 22),
@@ -313,9 +428,9 @@ class _CommandActionsPanelState extends State<CommandActionsPanel> {
                             ],
                           ),
                         ],
+                      ),
+                        ],
                       );
-                    },
-                  );
                 },
               ),
             ],

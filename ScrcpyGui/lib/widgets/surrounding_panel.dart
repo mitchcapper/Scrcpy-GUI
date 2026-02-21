@@ -83,6 +83,9 @@ class SurroundingPanel extends StatefulWidget {
   /// Whether the panel is locked in expanded state and cannot be collapsed
   final bool lockedExpanded;
 
+  /// Optional trailing widget displayed in the panel header.
+  final Widget? headerTrailing;
+
   /// Creates a surrounding panel with header and content.
   const SurroundingPanel({
     super.key,
@@ -100,6 +103,7 @@ class SurroundingPanel extends StatefulWidget {
     this.panelType = "Default",
     this.panelId,
     this.lockedExpanded = false,
+    this.headerTrailing,
   });
 
   @override
@@ -240,6 +244,12 @@ class _SurroundingPanelState extends State<SurroundingPanel> {
                       ),
                     ),
                   ),
+                  if (widget.headerTrailing != null) ...[
+                    Padding(
+                      padding: const EdgeInsets.only(right: 8),
+                      child: widget.headerTrailing!,
+                    ),
+                  ],
                   if (widget.showClearAllButton)
                     TextButton.icon(
                       onPressed: () {

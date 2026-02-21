@@ -4,10 +4,12 @@ import 'package:flutter/material.dart';
 import 'package:file_picker/file_picker.dart';
 import '../models/settings_model.dart';
 import '../services/settings_service.dart';
+import '../services/device_manager_service.dart';
 import '../theme/app_colors.dart';
 import '../widgets/surrounding_panel.dart';
 import '../widgets/custom_checkbox.dart';
 import '../widgets/custom_dropdown.dart';
+import 'package:provider/provider.dart';
 
 class SettingsPage extends StatefulWidget {
   const SettingsPage({super.key});
@@ -318,6 +320,18 @@ class _SettingsPageState extends State<SettingsPage> {
                 _settings.showBatFilesTab = value;
               });
               _saveSettings();
+            },
+          ),
+          const SizedBox(height: 16),
+          CustomCheckbox(
+            label: 'Auto-refresh ADB device list',
+            value: _settings.autoRefreshAdbDevices,
+            onChanged: (value) {
+              setState(() {
+                _settings.autoRefreshAdbDevices = value;
+              });
+              _saveSettings();
+              context.read<DeviceManagerService>().setAutoRefreshEnabled(value);
             },
           ),
           const SizedBox(height: 16),

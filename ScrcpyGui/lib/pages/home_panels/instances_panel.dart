@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import '../../models/scrcpy_instance_model.dart';
 import '../../services/terminal_service.dart';
+import '../../services/settings_service.dart';
 import '../../utils/clear_notifier.dart';
 import '../../widgets/surrounding_panel.dart';
 
@@ -17,22 +18,64 @@ class _InstancesPanelState extends State<InstancesPanel> {
   List<ScrcpyInstance> _instances = [];
   Timer? _refreshTimer;
   bool _isExpanded = true;
+  bool _autoRefreshEnabled = true;
+  final SettingsService _settingsService = SettingsService();
   final Set<int> _selectedPids = {};
 
   @override
   void initState() {
     super.initState();
+    _autoRefreshEnabled =
+        SettingsService.currentSettings?.autoRefreshRunningInstances ?? true;
     _refreshInstances();
-    // Auto-refresh every 5 seconds (reduced from 2 for better performance)
+    _updateAutoRefreshTimer();
+  }
+
+  @override
+  void dispose() {
+    _stopAutoRefreshTimer();
+    super.dispose();
+  }
+
+  void _updateAutoRefreshTimer() {
+    if (_autoRefreshEnabled) {
+      _startAutoRefreshTimer();
+    } else {
+      _stopAutoRefreshTimer();
+    }
+  }
+
+  void _startAutoRefreshTimer() {
+    if (_refreshTimer != null) return;
     _refreshTimer = Timer.periodic(const Duration(seconds: 5), (_) {
       _refreshInstances();
     });
   }
 
-  @override
-  void dispose() {
+  void _stopAutoRefreshTimer() {
     _refreshTimer?.cancel();
-    super.dispose();
+    _refreshTimer = null;
+  }
+
+  Future<void> _toggleAutoRefresh() async {
+    final nextValue = !_autoRefreshEnabled;
+    if (mounted) {
+      setState(() {
+        _autoRefreshEnabled = nextValue;
+      });
+    }
+
+    _updateAutoRefreshTimer();
+
+    final settings = SettingsService.currentSettings;
+    if (settings != null) {
+      settings.autoRefreshRunningInstances = nextValue;
+      await _settingsService.saveSettings(settings);
+    }
+
+    if (nextValue) {
+      _refreshInstances();
+    }
   }
 
   void _refreshInstances() async {
@@ -160,6 +203,22 @@ class _InstancesPanelState extends State<InstancesPanel> {
       icon: Icons.phone_android,
       title: 'Running Instances',
       panelType: "Running Instances",
+      headerTrailing: IconButton(
+        onPressed: _toggleAutoRefresh,
+        tooltip: _autoRefreshEnabled
+            ? 'Auto-refresh ON (click to pause)'
+            : 'Auto-refresh OFF (click to enable)',
+        icon: Icon(
+          _autoRefreshEnabled ? Icons.sync : Icons.sync_disabled,
+          size: 20,
+          color: _autoRefreshEnabled ? Colors.greenAccent : Colors.white70,
+        ),
+        style: IconButton.styleFrom(
+          backgroundColor: Colors.white.withValues(alpha: 0.08),
+          minimumSize: const Size(30, 30),
+          padding: const EdgeInsets.all(6),
+        ),
+      ),
       showButton: true,
       onClearPressed: _clearAllFields,
       clearController: widget.clearController,

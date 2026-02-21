@@ -40,9 +40,15 @@ Future<void> main() async {
     await windowManager.focus();
   });
 
+  // Load settings early so services can start with user preferences.
+  final settingsService = SettingsService();
+  final settings = await settingsService.loadSettings();
+
   // Initialize the DeviceManagerService before the app starts
   final deviceManager = DeviceManagerService();
-  await deviceManager.initialize();
+  await deviceManager.initialize(
+    autoRefreshEnabled: settings.autoRefreshAdbDevices,
+  );
 
   // Initialize CommandBuilderService with reference to DeviceManagerService
   final commandBuilder = CommandBuilderService();
@@ -53,10 +59,6 @@ Future<void> main() async {
   if (savedOptions != null) {
     commandBuilder.loadOptionsFromJson(savedOptions);
   }
-
-  // Load settings
-  final settingsService = SettingsService();
-  final settings = await settingsService.loadSettings();
 
   runApp(
     MultiProvider(

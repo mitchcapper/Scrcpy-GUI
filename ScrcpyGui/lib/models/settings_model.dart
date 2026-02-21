@@ -67,6 +67,8 @@ class AppSettings {
   String batDirectory; // NOTE: Also stores .sh/.command files on macOS/Linux
   bool openCmdWindows;
   bool showBatFilesTab; // NOTE: Shows script files on all platforms
+  bool autoRefreshAdbDevices;
+  bool autoRefreshRunningInstances;
   String bootTab;
   String settingsDirectory;
 
@@ -78,6 +80,8 @@ class AppSettings {
     required this.batDirectory,
     this.openCmdWindows = false,
     this.showBatFilesTab = true,
+    this.autoRefreshAdbDevices = true,
+    this.autoRefreshRunningInstances = true,
     this.bootTab = 'Home',
     this.settingsDirectory = '',
   });
@@ -91,6 +95,8 @@ class AppSettings {
       batDirectory: '',
       openCmdWindows: false,
       showBatFilesTab: true,
+      autoRefreshAdbDevices: true,
+      autoRefreshRunningInstances: true,
       bootTab: 'Home',
       settingsDirectory: '',
     );
@@ -109,6 +115,8 @@ class AppSettings {
       batDirectory: json['batDirectory'] as String? ?? '',
       openCmdWindows: json['openCmdWindows'] as bool? ?? false,
       showBatFilesTab: json['showBatFilesTab'] as bool? ?? true,
+      autoRefreshAdbDevices: json['autoRefreshAdbDevices'] as bool? ?? true,
+      autoRefreshRunningInstances: json['autoRefreshRunningInstances'] as bool? ?? true,
       bootTab: json['bootTab'] as String? ?? 'Home',
       settingsDirectory: json['settingsDirectory'] as String? ?? '',
     );
@@ -123,6 +131,8 @@ class AppSettings {
       'batDirectory': batDirectory,
       'openCmdWindows': openCmdWindows,
       'showBatFilesTab': showBatFilesTab,
+      'autoRefreshAdbDevices': autoRefreshAdbDevices,
+      'autoRefreshRunningInstances': autoRefreshRunningInstances,
       'bootTab': bootTab,
       'settingsDirectory': settingsDirectory,
     };

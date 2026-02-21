@@ -37,6 +37,9 @@ class DeviceManagerService extends ChangeNotifier {
   /// Polling timer for device detection (runs every 2 seconds)
   Timer? _pollingTimer;
 
+  /// Whether ADB devices should be auto-refreshed in the background.
+  bool _autoRefreshEnabled = true;
+
   /// Last known list of connected devices (for change detection)
   List<String> _lastConnectedDevices = [];
 
@@ -58,6 +61,9 @@ class DeviceManagerService extends ChangeNotifier {
 
   /// Returns true when user explicitly selected "None".
   bool get isNoDeviceExplicitlySelected => _noDeviceExplicitlySelected;
+
+  /// Returns whether periodic auto-refresh is enabled.
+  bool get autoRefreshEnabled => _autoRefreshEnabled;
 
   /// Sets the currently selected device and broadcasts the change
   ///
@@ -102,12 +108,52 @@ class DeviceManagerService extends ChangeNotifier {
   /// final deviceManager = DeviceManagerService();
   /// await deviceManager.initialize();
   /// ```
-  Future<void> initialize() async {
+  Future<void> initialize({bool autoRefreshEnabled = true}) async {
+    _autoRefreshEnabled = autoRefreshEnabled;
     await _loadDevicesOnce();
+
+    _updatePollingState();
+  }
+
+  /// Enable/disable periodic ADB auto-refresh.
+  Future<void> setAutoRefreshEnabled(bool enabled) async {
+    if (_autoRefreshEnabled == enabled) return;
+
+    _autoRefreshEnabled = enabled;
+    _updatePollingState();
+
+    // If auto refresh is re-enabled, immediately sync once.
+    if (enabled) {
+      await refreshDevices();
+    } else {
+      notifyListeners();
+    }
+  }
+
+  /// Manually refreshes ADB device list and syncs internal state.
+  Future<void> refreshDevices() async {
+    await _checkDeviceChanges();
+  }
+
+  void _updatePollingState() {
+    if (_autoRefreshEnabled) {
+      _startPolling();
+    } else {
+      _stopPolling();
+    }
+  }
+
+  void _startPolling() {
+    if (_pollingTimer != null) return;
 
     _pollingTimer = Timer.periodic(const Duration(seconds: 2), (_) async {
       await _checkDeviceChanges();
     });
+  }
+
+  void _stopPolling() {
+    _pollingTimer?.cancel();
+    _pollingTimer = null;
   }
 
   /// Load data for currently connected devices at boot
